@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Chronicle — A Civilization Prototype</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=EB+Garamond:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@500;700&display=swap');
+
+:root{
+  --parchment: #EDE1C4;
+  --parchment-dark: #DCCBA0;
+  --ink: #2A2420;
+  --ink-soft: #55493C;
+  --seal: #9B2226;
+  --brass: #A9803E;
+  --forest: #46603C;
+  --slate: #6B705C;
+  --water: #4A6C7A;
+  --gold: #C9A24B;
+}
+
+*{box-sizing:border-box;}
+html,body{margin:0;padding:0;}
+body{
+  background: radial-gradient(ellipse at top, #F3E8CC 0%, var(--parchment) 45%, #D8C79C 100%);
+  font-family: 'EB Garamond', serif;
+  color: var(--ink);
+  min-height: 100vh;
+  padding: 18px;
+}
+
+.title-row{
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:10px;
+  margin-bottom:12px;
+  border-bottom: 2px solid var(--brass);
+  padding-bottom:10px;
+  max-width:1280px;
+  margin-left:auto; margin-right:auto;
+}
+h1{ font-family:'Cinzel', serif; font-size: 28px; letter-spacing: 1.5px; margin:0; color: var(--seal); }
+.era-badge{
+  font-family:'Cinzel', serif; font-size:12px; letter-spacing: 2px; text-transform: uppercase;
+  background: var(--ink); color: var(--parchment); padding: 5px 12px; border-radius: 2px;
+}
+.date-line{ font-family:'JetBrains Mono', monospace; font-size:12px; color: var(--ink-soft); }
+
+.layout{ display:grid; grid-template-columns: minmax(0,1fr) 380px; gap: 18px; max-width: 1280px; margin: 0 auto; }
+@media (max-width: 940px){ .layout{ grid-template-columns: 1fr; } }
+
+.panel{
+  background: linear-gradient(180deg, #F6ECD3, #E9DBB6);
+  border: 1px solid var(--brass);
+  box-shadow: 0 1px 0 rgba(255,255,255,0.5) inset, 0 6px 16px rgba(42,36,32,0.15);
+  border-radius: 3px; padding: 14px;
+}
+
+.resource-bar{ display:grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap:7px; margin-bottom: 14px; }
+.resource{ background: var(--parchment-dark); border: 1px solid var(--brass); border-radius: 3px; padding: 7px 5px; text-align:center; }
+.resource .label{ font-family:'Cinzel',serif; font-size: 9px; letter-spacing: 1px; text-transform: uppercase; color: var(--ink-soft); }
+.resource .value{ font-family:'JetBrains Mono', monospace; font-size: 15px; font-weight:700; color: var(--ink); }
+.resource .rate{ font-family:'JetBrains Mono', monospace; font-size: 10px; color: var(--forest); }
+.resource .rate.negative{ color: var(--seal); }
+
+#map{
+  display:grid; gap: 2px; background: var(--ink); padding: 2px;
+  border: 3px solid var(--brass); border-radius: 2px; aspect-ratio: 12 / 9; width: 100%;
+}
+.tile{
+  position:relative; display:flex; align-items:center; justify-content:center; cursor:pointer;
+  font-size: clamp(9px, 1.3vw, 16px); user-select:none; transition: transform 0.08s ease, filter 0.15s ease;
+}
+.tile:hover{ filter: brightness(1.12); transform: scale(1.04); z-index:2; }
+.tile.grass{ background: #6E8B4E; }
+.tile.forest{ background: var(--forest); }
+.tile.mountain{ background: #8A7F6B; }
+.tile.water{ background: var(--water); }
+.tile.desert{ background: #C9AD6A; }
+.tile.selected{ outline: 2px solid var(--gold); outline-offset:-2px; }
+.tile.has-enemy{ box-shadow: inset 0 0 0 2px var(--seal); }
+.tile .building-icon{ filter: drop-shadow(0 1px 1px rgba(0,0,0,0.5)); }
+.tile .worker-dot{
+  position:absolute; bottom:2px; right:2px; font-size: 8px; background: var(--gold); color: var(--ink);
+  border-radius: 50%; width:12px; height:12px; display:flex; align-items:center; justify-content:center;
+  font-family:'JetBrains Mono',monospace; font-weight:700;
+}
+.tile .deposit-mark{ position:absolute; top:1px; left:1px; font-size: 8px; line-height:1; filter: drop-shadow(0 0 1px #000); }
+
+h2{
+  font-family:'Cinzel', serif; font-size: 14px; letter-spacing: 1px; text-transform: uppercase; color: var(--seal);
+  margin: 0 0 10px 0; padding-bottom: 6px; border-bottom: 1px solid var(--brass);
+  display:flex; justify-content:space-between; align-items:center;
+}
+h3.era-header{
+  font-family:'Cinzel', serif; font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase;
+  color: var(--brass); margin: 12px 0 6px; padding-bottom:3px; border-bottom: 1px dashed var(--brass);
+}
+h3.era-header:first-child{ margin-top:0; }
+
+.pop-line{ display:flex; justify-content:space-between; font-family:'JetBrains Mono', monospace; font-size:13px; margin-bottom: 12px; padding: 6px 8px; background: var(--parchment-dark); border-radius:2px; }
+
+.tab-row{ display:flex; gap:4px; margin-bottom:10px; flex-wrap:wrap; }
+.tab-btn{
+  flex:1; min-width:70px; font-family:'Cinzel', serif; font-size: 10px; letter-spacing: 0.5px; text-transform:uppercase;
+  padding:7px 4px; background: var(--parchment-dark); border: 1px solid var(--brass); border-radius: 2px; cursor:pointer; color: var(--ink-soft);
+}
+.tab-btn.active{ background: var(--seal); color: var(--parchment); border-color: var(--seal); }
+
+.build-list{ display:flex; flex-direction:column; gap:6px; margin-bottom: 16px; max-height: 340px; overflow-y: auto; }
+.build-list::-webkit-scrollbar{ width:8px; }
+.build-list::-webkit-scrollbar-thumb{ background: var(--brass); border-radius:4px; }
+
+.build-btn{
+  display:flex; align-items:center; gap:8px; text-align:left; background: var(--parchment-dark);
+  border: 1px solid var(--brass); border-radius: 3px; padding: 7px 9px; font-family:'EB Garamond', serif;
+  font-size: 13px; color: var(--ink); cursor:pointer; transition: background 0.12s ease; width:100%;
+}
+.build-btn:hover:not(:disabled){ background: #F2E4BE; }
+.build-btn:disabled{ opacity: 0.5; cursor: not-allowed; }
+.build-btn.researched{ opacity:0.6; border-color: var(--forest); }
+.build-btn .icon{ font-size:16px; width:20px; text-align:center; flex-shrink:0; }
+.build-btn .info{ flex:1; }
+.build-btn .name{ font-weight:600; }
+.build-btn .cost{ font-family:'JetBrains Mono', monospace; font-size:10px; color: var(--ink-soft); }
+.build-btn .prereq-warn{ font-size:10px; color: var(--seal); font-style:italic; }
+
+.unit-row{ display:flex; align-items:center; gap:8px; background: var(--parchment-dark); border:1px solid var(--brass); border-radius:3px; padding:7px 9px; margin-bottom:6px; }
+.unit-row .icon{ font-size:18px; width:22px; text-align:center; }
+.unit-row .info{ flex:1; }
+.unit-row .name{ font-weight:600; font-size:13px; }
+.unit-row .stats{ font-family:'JetBrains Mono', monospace; font-size:10px; color: var(--ink-soft); }
+.unit-row .count{ font-family:'JetBrains Mono', monospace; font-size:14px; font-weight:700; min-width:24px; text-align:center; }
+.unit-row button{
+  font-family:'Cinzel',serif; font-size:10px; text-transform:uppercase; background: var(--forest); color:var(--parchment);
+  border:none; border-radius:2px; padding:6px 9px; cursor:pointer;
+}
+.unit-row button:disabled{ opacity:0.4; cursor:not-allowed; }
+
+.city-row{ background: var(--parchment-dark); border:1px solid var(--seal); border-radius:3px; padding:8px 9px; margin-bottom:8px; }
+.city-row .cname{ font-weight:700; color: var(--seal); font-size:13px; }
+.city-row .cstat{ font-family:'JetBrains Mono', monospace; font-size:10px; color: var(--ink-soft); margin:3px 0 6px; }
+.city-row button{
+  font-family:'Cinzel',serif; font-size:10px; text-transform:uppercase; background: var(--seal); color:var(--parchment);
+  border:none; border-radius:2px; padding:6px 10px; cursor:pointer; width:100%;
+}
+.city-row button:disabled{ opacity:0.4; cursor:not-allowed; }
+.city-row.defeated{ opacity:0.5; }
+
+.market-row{ display:flex; align-items:center; gap:8px; background: var(--parchment-dark); border:1px solid var(--brass); border-radius:3px; padding:6px 9px; margin-bottom:6px; }
+.market-row .icon{ width:20px; text-align:center; }
+.market-row .info{ flex:1; font-size:12px; }
+.market-row .price{ font-family:'JetBrains Mono', monospace; font-size:10px; color: var(--ink-soft); }
+.market-row .mbtns{ display:flex; gap:4px; }
+.market-row button{
+  font-family:'JetBrains Mono',monospace; font-size:10px; background: var(--forest); color:var(--parchment);
+  border:none; border-radius:2px; padding:5px 7px; cursor:pointer;
+}
+.market-row button.sell{ background: var(--seal); }
+.market-row button:disabled{ opacity:0.4; cursor:not-allowed; }
+
+.hint{ font-size: 12px; color: var(--ink-soft); font-style: italic; margin-bottom: 10px; min-height: 32px; }
+
+.chronicle{ height: 190px; overflow-y: auto; background: var(--parchment-dark); border: 1px solid var(--brass); border-radius: 2px; padding: 8px 10px; font-size: 12.5px; line-height: 1.5; }
+.chronicle::-webkit-scrollbar{ width:8px; }
+.chronicle::-webkit-scrollbar-thumb{ background: var(--brass); border-radius:4px; }
+.chron-entry{ margin-bottom: 6px; }
+.chron-entry .day{ font-family:'JetBrains Mono', monospace; font-size: 10px; color: var(--seal); margin-right: 4px; }
+.chron-entry.event{ color: var(--ink-soft); font-style: italic; }
+
+.footer-note{ max-width:1280px; margin: 14px auto 0; font-size: 11px; color: var(--ink-soft); text-align:center; }
+button.reset{
+  font-family:'JetBrains Mono',monospace; font-size: 10px; background:none; border: 1px solid var(--seal); color: var(--seal);
+  padding: 3px 8px; border-radius: 2px; cursor:pointer;
+}
+</style>
+</head>
+<body>
+
+<div class="title-row">
+  <div>
+    <h1>⚜ Chronicle</h1>
+    <div class="date-line" id="dateLine">Year 1, Day 1</div>
+  </div>
+  <div class="era-badge" id="eraBadge">Stone Age</div>
+</div>
+
+<div class="panel" style="max-width:1280px;margin:0 auto 14px;">
+  <div class="resource-bar" id="resourceBar"></div>
+</div>
+
+<div class="layout">
+  <div class="panel">
+    <h2>The Realm</h2>
+    <div id="map"></div>
+  </div>
+
+  <div class="panel">
+    <h2>Village Hall <button class="reset" id="resetBtn">reset world</button></h2>
+    <div class="pop-line"><span>Citizens</span><span id="popLine">0 / 0</span></div>
+    <div class="hint" id="hint">Select a tile to inspect it, or choose a building below and click a matching tile to build.</div>
+
+    <div class="tab-row">
+      <button class="tab-btn active" id="tabBuild">Build</button>
+      <button class="tab-btn" id="tabTech">Tech</button>
+      <button class="tab-btn" id="tabArmy">Army</button>
+      <button class="tab-btn" id="tabMarket">Market</button>
+    </div>
+    <div class="build-list" id="buildList"></div>
+
+    <h2>Chronicle</h2>
+    <div class="chronicle" id="chronicle"></div>
+  </div>
+</div>
+
+<div class="footer-note">Prototype build — single-player, one world. Progress saves automatically to your browser session.</div>
+
+<script>
+const COLS = 12, ROWS = 9;
+const SAVE_KEY = 'chronicle-civ-state-v3';
+const DAY_LENGTH = 12; // seconds per in-game day
+const ERA_RANK = { stone:0, bronze:1, iron:2 };
+const ERA_LABEL = { stone:'Stone Age', bronze:'Bronze Age', iron:'Iron Age' };
+const ENEMY_NAMES = ['Eastern Empire', 'Kingdom of Thal', 'Iron Legion Outpost', 'Ashen Hold', 'Wolfmark'];
+
+const BUILDING_DEFS = {
+  village_hall: { name:'Village Hall', icon:'🏛️', terrain:['grass'], cost:{}, cap:5, desc:'Seat of your civilization.' },
+  house:        { name:'House', icon:'🏠', terrain:['grass'], cost:{wood:20, stone:10}, cap:2, desc:'+2 citizen capacity.' },
+  farm:         { name:'Farm', icon:'🌾', terrain:['grass'], cost:{wood:15}, workers:2, produces:{food:0.8}, desc:'Workers gather food.' },
+  sawmill:      { name:'Sawmill', icon:'🪓', terrain:['forest'], cost:{wood:10, stone:5}, workers:2, produces:{wood:0.65}, desc:'Workers gather wood.' },
+  quarry:       { name:'Quarry', icon:'⛏️', terrain:['mountain'], cost:{wood:15, gold:5}, workers:2, produces:{stone:0.55}, desc:'Workers gather stone.' },
+  market:       { name:'Market', icon:'⚖️', terrain:['grass'], cost:{wood:25, stone:15}, requiresEra:1, passive:{gold:0.15}, desc:'Passive gold income. Also unlocks the Trade market.' },
+  walls:        { name:'Walls', icon:'🧱', terrain:['grass','forest','mountain','desert'], cost:{stone:30}, requiresEra:1, desc:'+30% home defense strength.' },
+  watchtower:   { name:'Watchtower', icon:'🗼', terrain:['grass','forest','mountain','desert'], cost:{stone:25, wood:10}, desc:'+8 flat home defense strength.' },
+  university:   { name:'University', icon:'📜', terrain:['grass'], cost:{wood:30, stone:20}, requiresEra:1, passive:{research:0.15}, desc:'Generates research toward new tech.' },
+  granary:      { name:'Granary', icon:'🏺', terrain:['grass'], cost:{wood:35, stone:10}, requiresEra:1, growthBonus:0.15, desc:'Improves the odds of population growth each day.' },
+  temple:       { name:'Temple', icon:'⛩️', terrain:['grass'], cost:{wood:25, stone:15}, requiresEra:1, growthBonus:0.10, desc:'Also improves population growth odds (stacks with Granary).' },
+  dock:         { name:'Dock', icon:'⛵', terrain:['water'], cost:{wood:20}, requiresEra:1, passive:{food:0.35}, desc:'Fishing brings in steady food.' },
+  warehouse:    { name:'Warehouse', icon:'📦', terrain:['grass'], cost:{wood:30, stone:20}, requiresEra:1, desc:'+10% gold from every market sale.' },
+  barracks:     { name:'Barracks', icon:'🎖️', terrain:['grass'], cost:{wood:30, stone:20}, requiresEra:1, desc:'Unlocks recruiting soldiers.' },
+  mine:         { name:'Mine', icon:'⚒️', terrain:['mountain'], requiresDeposit:'iron', cost:{wood:20, stone:20}, requiresEra:2, workers:2, produces:{iron:0.35}, desc:'Workers extract iron ore. Needs an iron deposit.' },
+  blacksmith:   { name:'Blacksmith', icon:'🔨', terrain:['grass'], cost:{wood:20, iron:15}, requiresEra:2, passive:{tools:0.2, gold:0.1}, desc:'Forges tools and sells surplus for gold.' },
+  stable:       { name:'Stable', icon:'🐴', terrain:['grass'], cost:{wood:40, food:20}, requiresEra:2, passive:{horses:0.15}, desc:'Breeds horses for cavalry.' }
+};
+
+const UNIT_DEFS = {
+  spearman:  { name:'Spearman',  icon:'🔱', cost:{food:10, wood:15}, atk:3, def:4, requiresEra:0 },
+  shieldman: { name:'Shieldman', icon:'🛡️', cost:{wood:20, iron:5}, atk:3, def:7, requiresEra:1 },
+  archer:    { name:'Archer',    icon:'🏹', cost:{wood:25, food:5}, atk:5, def:3, requiresEra:1 },
+  swordsman: { name:'Swordsman', icon:'⚔️', cost:{iron:15, tools:10}, atk:7, def:5, requiresEra:2 },
+  cavalry:   { name:'Cavalry',   icon:'🐎', cost:{horses:15, gold:20}, atk:9, def:4, requiresEra:2 }
+};
+
+const TECHS = {
+  agriculture:    { name:'Agriculture', icon:'🌱', desc:'+25% food production.', cost:{wood:40, gold:20}, prereq:[], bonus:{food:0.25}, tier:'stone' },
+  bronze_working: { name:'Bronze Working', icon:'🔔', desc:'Advances to the Bronze Age. Unlocks Market, Walls, University, Granary, Temple, Dock, Warehouse, Barracks.', cost:{wood:100, stone:60}, prereq:[], setsEra:'bronze', tier:'bronze' },
+  masonry:        { name:'Masonry', icon:'🏗️', desc:'+25% stone production.', cost:{stone:60}, prereq:['bronze_working'], bonus:{stone:0.25}, tier:'bronze' },
+  currency:       { name:'Currency', icon:'🪙', desc:'+25% gold production.', cost:{gold:40}, prereq:['bronze_working'], bonus:{gold:0.25}, tier:'bronze' },
+  fortification:  { name:'Fortification', icon:'🏯', desc:'+10 flat home defense strength.', cost:{stone:80, wood:40}, prereq:['bronze_working'], defenseBonus:10, tier:'bronze' },
+  iron_working:   { name:'Iron Working', icon:'⚔️', desc:'Advances to the Iron Age. Unlocks Mine, Blacksmith, Stable.', cost:{stone:100, gold:60, research:40}, prereq:['bronze_working'], setsEra:'iron', tier:'iron' },
+  metallurgy:     { name:'Metallurgy', icon:'🔥', desc:'+25% iron production.', cost:{iron:50, gold:40}, prereq:['iron_working'], bonus:{iron:0.25}, tier:'iron' },
+  toolworking:    { name:'Toolworking', icon:'🔧', desc:'+25% tools production.', cost:{iron:40, wood:30}, prereq:['iron_working'], bonus:{tools:0.25}, tier:'iron' },
+  horsemanship:   { name:'Horsemanship', icon:'🐎', desc:'+25% horse production.', cost:{horses:20, gold:30}, prereq:['iron_working'], bonus:{horses:0.25}, tier:'iron' }
+};
+const TECH_TIERS = [['stone','Stone Age'], ['bronze','Bronze Age'], ['iron','Iron Age']];
+
+const TERRAIN_WEIGHTS = [ ['grass', 0.42], ['forest', 0.22], ['mountain', 0.14], ['water', 0.12], ['desert', 0.10] ];
+
+function pickTerrain(rand){ let r = rand(), acc = 0; for (const [t,w] of TERRAIN_WEIGHTS){ acc += w; if (r <= acc) return t; } return 'grass'; }
+
+function mulberry32(seed){
+  return function(){
+    seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+    let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+function freshState(){
+  const seed = Date.now() & 0xffffffff;
+  const rand = mulberry32(seed);
+  const tiles = [];
+  for (let i=0;i<COLS*ROWS;i++){
+    const terrain = pickTerrain(rand);
+    const deposit = (terrain === 'mountain' && rand() < 0.35) ? 'iron' : null;
+    tiles.push({ terrain, building: null, workers: 0, deposit });
+  }
+  const centerIdx = Math.floor(ROWS/2)*COLS + Math.floor(COLS/2);
+  tiles[centerIdx].terrain = 'grass'; tiles[centerIdx].building = 'village_hall'; tiles[centerIdx].deposit = null;
+
+  // place enemy cities away from center
+  const spots = [
+    1*COLS + 1,
+    (ROWS-2)*COLS + (COLS-2),
+    1*COLS + (COLS-2)
+  ];
+  const names = [...ENEMY_NAMES].sort(()=>rand()-0.5);
+  spots.forEach((idx, n)=>{
+    tiles[idx].terrain = 'grass';
+    tiles[idx].building = 'enemy_city';
+    tiles[idx].deposit = null;
+    tiles[idx].enemyName = names[n];
+    tiles[idx].enemyStrength = 20 + Math.round(rand()*25);
+  });
+
+  return {
+    seed, tiles,
+    resources: { food: 60, wood: 60, stone: 30, gold: 15, iron: 0, research: 0, tools: 0, horses: 0 },
+    citizens: { total: 3, idle: 3 },
+    army: { spearman:0, shieldman:0, archer:0, swordsman:0, cavalry:0 },
+    era: 'stone', techs: [], day: 1, lastTick: Date.now(),
+    marketPrices: { wood:1.0, stone:1.3, food:0.8, iron:2.5, tools:4.0, horses:3.0 },
+    log: [{ day:1, text:'Your people settle a new village and raise the Village Hall.', type:'event' }]
+  };
+}
+
+let state = null;
+let selectedBuilding = null;
+let activeTab = 'build';
+let saveTimer = null;
+
+async function loadState(){
+  try{ const res = await window.storage.get(SAVE_KEY, false); if (res && res.value) return JSON.parse(res.value); }
+  catch(e){ /* no save yet */ }
+  return null;
+}
+async function saveState(){ try{ await window.storage.set(SAVE_KEY, JSON.stringify(state), false); } catch(e){ console.error('save failed', e); } }
+function queueSave(){ clearTimeout(saveTimer); saveTimer = setTimeout(saveState, 800); }
+
+function capacity(){ let cap = 0; state.tiles.forEach(t=>{ if(t.building && BUILDING_DEFS[t.building] && BUILDING_DEFS[t.building].cap) cap += BUILDING_DEFS[t.building].cap; }); return cap; }
+function eraRank(){ return ERA_RANK[state.era] ?? 0; }
+
+function bonusMultiplier(res){
+  let mult = 1;
+  state.techs.forEach(id=>{ const t = TECHS[id]; if (t && t.bonus && t.bonus[res] !== undefined) mult += t.bonus[res]; });
+  return mult;
+}
+function techDefenseBonus(){
+  let bonus = 0;
+  state.techs.forEach(id=>{ const t = TECHS[id]; if (t && t.defenseBonus) bonus += t.defenseBonus; });
+  return bonus;
+}
+
+function pushLog(text, type='event'){ state.log.push({ day: state.day, text, type }); if (state.log.length > 50) state.log.shift(); }
+
+function computeRates(){
+  const rates = { food:0, wood:0, stone:0, gold:0, iron:0, research:0, tools:0, horses:0 };
+  state.tiles.forEach(t=>{
+    if (!t.building || !BUILDING_DEFS[t.building]) return;
+    const def = BUILDING_DEFS[t.building];
+    if (def.produces && t.workers){ for (const [res, amt] of Object.entries(def.produces)) rates[res] += amt * t.workers * bonusMultiplier(res); }
+    if (def.passive){ for (const [res, amt] of Object.entries(def.passive)) rates[res] += amt * bonusMultiplier(res); }
+  });
+  rates.food -= state.citizens.total * 0.04;
+  return rates;
+}
+
+function defensePower(){
+  let power = 0;
+  for (const [k, def] of Object.entries(UNIT_DEFS)) power += (state.army[k]||0) * def.def;
+  const towers = state.tiles.filter(t=>t.building==='watchtower').length;
+  power += towers*8;
+  power += techDefenseBonus();
+  const hasWalls = state.tiles.some(t=>t.building==='walls');
+  if (hasWalls) power *= 1.3;
+  return power;
+}
+function attackPower(){
+  let power = 0;
+  for (const [k, def] of Object.entries(UNIT_DEFS)) power += (state.army[k]||0) * def.atk;
+  return power;
+}
+
+function tick(deltaSeconds){
+  const rates = computeRates();
+  for (const res of Object.keys(state.resources)){ state.resources[res] = Math.max(0, state.resources[res] + (rates[res]||0)*deltaSeconds); }
+  state._dayProgress = (state._dayProgress||0) + deltaSeconds;
+  while (state._dayProgress >= DAY_LENGTH){
+    state._dayProgress -= DAY_LENGTH;
+    state.day += 1;
+    maybeEvent();
+    maybeGrowth();
+    maybeEnemyActivity();
+    fluctuatePrices();
+  }
+}
+
+function maybeGrowth(){
+  const cap = capacity();
+  if (state.citizens.total >= cap) return;
+  if (state.resources.food <= 15) return;
+  const rates = computeRates();
+  if (rates.food < 0) return;
+  let chance = 0.35;
+  const granaries = state.tiles.filter(t=>t.building==='granary').length;
+  const temples = state.tiles.filter(t=>t.building==='temple').length;
+  chance = Math.min(chance + granaries*0.15 + temples*0.10, 0.9);
+  if (Math.random() < chance){
+    state.citizens.total += 1; state.citizens.idle += 1;
+    state.resources.food = Math.max(0, state.resources.food - 10);
+    pushLog('A new citizen was born into the village.', 'event');
+  }
+}
+
+function maybeEvent(){
+  if (Math.random() > 0.3) return;
+  const roll = Math.random();
+  if (roll < 0.34){
+    const gain = Math.round(8 + Math.random()*12);
+    state.resources.food += gain;
+    pushLog(`A bumper harvest brought +${gain} food.`, 'event');
+  } else if (roll < 0.60){
+    const loss = Math.round(6 + Math.random()*10);
+    state.resources.wood = Math.max(0, state.resources.wood - loss);
+    pushLog(`A storm damaged the timber stores (−${loss} wood).`, 'event');
+  } else if (roll < 0.82){
+    if (state.citizens.total < capacity()){
+      state.citizens.total += 1; state.citizens.idle += 1;
+      pushLog('A band of migrants joined the village.', 'event');
+    } else {
+      const g = 8; state.resources.gold += g;
+      pushLog(`Traveling merchants passed through, leaving ${g} gold.`, 'event');
+    }
+  } else {
+    const g = Math.round(10 + Math.random()*15);
+    state.resources.gold += g;
+    pushLog(`A trade windfall brought in +${g} gold.`, 'event');
+  }
+}
+
+function maybeEnemyActivity(){
+  state.tiles.forEach(t=>{
+    if (t.building !== 'enemy_city') return;
+    if (Math.random() < 0.12){
+      const raidPower = t.enemyStrength * (0.8 + Math.random()*0.4);
+      const defPower = defensePower();
+      if (defPower >= raidPower){
+        pushLog(`You repelled a raid from ${t.enemyName}.`, 'event');
+      } else {
+        const shortfall = raidPower - defPower;
+        const lossFactor = Math.min(0.3, shortfall/100);
+        const goldLoss = Math.round(state.resources.gold*lossFactor);
+        const foodLoss = Math.round(state.resources.food*lossFactor);
+        state.resources.gold = Math.max(0, state.resources.gold - goldLoss);
+        state.resources.food = Math.max(0, state.resources.food - foodLoss);
+        pushLog(`${t.enemyName} raided your village! Lost ${goldLoss} gold and ${foodLoss} food.`, 'event');
+      }
+    }
+    t.enemyStrength += Math.random()*1.5;
+  });
+}
+
+function fluctuatePrices(){
+  Object.keys(state.marketPrices).forEach(res=>{
+    const base = { wood:1.0, stone:1.3, food:0.8, iron:2.5, tools:4.0, horses:3.0 }[res];
+    let p = state.marketPrices[res] * (1 + (Math.random()-0.5)*0.16);
+    p = Math.max(base*0.4, Math.min(base*2.5, p));
+    state.marketPrices[res] = p;
+  });
+}
+
+function render(){
+  renderResources(); renderMap();
+  if (activeTab === 'build') renderBuildList();
+  else if (activeTab === 'tech') renderTechList();
+  else if (activeTab === 'army') renderArmyList();
+  else renderMarketList();
+  renderPop(); renderChronicle();
+  document.getElementById('eraBadge').textContent = ERA_LABEL[state.era];
+  document.getElementById('dateLine').textContent = `Year ${Math.ceil(state.day/30)}, Day ${((state.day-1)%30)+1}`;
+}
+
+const RES_META = {
+  food:{label:'Food', icon:'🌾'}, wood:{label:'Wood', icon:'🪵'}, stone:{label:'Stone', icon:'🪨'},
+  gold:{label:'Gold', icon:'🪙'}, iron:{label:'Iron', icon:'⛓️'}, research:{label:'Research', icon:'📜'},
+  tools:{label:'Tools', icon:'🔧'}, horses:{label:'Horses', icon:'🐴'}
+};
+
+function renderResources(){
+  const rates = computeRates();
+  const bar = document.getElementById('resourceBar');
+  bar.innerHTML = '';
+  for (const res of Object.keys(RES_META)){
+    const meta = RES_META[res]; const rate = rates[res]||0;
+    const div = document.createElement('div'); div.className = 'resource';
+    div.innerHTML = `<div class="label">${meta.icon} ${meta.label}</div><div class="value">${Math.floor(state.resources[res])}</div><div class="rate ${rate<0?'negative':''}">${rate>=0?'+':''}${rate.toFixed(2)}/s</div>`;
+    bar.appendChild(div);
+  }
+  const div = document.createElement('div'); div.className = 'resource';
+  div.innerHTML = `<div class="label">👥 Citizens</div><div class="value">${state.citizens.total}</div><div class="rate">cap ${capacity()}</div>`;
+  bar.appendChild(div);
+}
+
+function renderPop(){ document.getElementById('popLine').textContent = `${state.citizens.idle} idle / ${state.citizens.total} total (cap ${capacity()})  ·  ⚔ ${attackPower()} atk / 🛡 ${Math.round(defensePower())} def`; }
+
+let selectedTileIdx = null;
+
+function renderMap(){
+  const map = document.getElementById('map');
+  map.style.gridTemplateColumns = `repeat(${COLS}, 1fr)`;
+  map.style.gridTemplateRows = `repeat(${ROWS}, 1fr)`;
+  map.innerHTML = '';
+  state.tiles.forEach((t, i)=>{
+    const el = document.createElement('div');
+    el.className = `tile ${t.terrain}` + (selectedTileIdx===i ? ' selected':'') + (t.building==='enemy_city' ? ' has-enemy':'');
+    let inner = '';
+    if (t.deposit === 'iron' && !t.building) inner += `<span class="deposit-mark" title="Iron deposit">⛓️</span>`;
+    if (t.building){
+      if (t.building === 'enemy_city'){
+        inner += `<span class="building-icon">🏴</span>`;
+      } else {
+        const def = BUILDING_DEFS[t.building];
+        inner += `<span class="building-icon">${def.icon}</span>`;
+        if (def.workers) inner += `<span class="worker-dot">${t.workers}</span>`;
+      }
+    }
+    el.innerHTML = inner;
+    el.title = terrainTitle(t);
+    el.addEventListener('click', ()=> onTileClick(i));
+    map.appendChild(el);
+  });
+}
+
+function terrainTitle(t){
+  const names = {grass:'Grassland', forest:'Forest', mountain:'Mountain', water:'Water', desert:'Desert'};
+  let s = names[t.terrain];
+  if (t.deposit === 'iron') s += ' (iron deposit)';
+  if (t.building === 'enemy_city') s += ` — ${t.enemyName} (hostile)`;
+  else if (t.building) s += ` — ${BUILDING_DEFS[t.building].name}`;
+  return s;
+}
+
+function onTileClick(i){
+  const t = state.tiles[i];
+  if (t.building === 'enemy_city'){
+    selectedTileIdx = i;
+    setHint(`${t.enemyName} — ${strengthLabel(t.enemyStrength)}. Open the Army tab to send your garrison against it.`);
+    render();
+    return;
+  }
+  if (selectedBuilding){ tryBuild(i, selectedBuilding); return; }
+  if (t.building && BUILDING_DEFS[t.building].workers){
+    const def = BUILDING_DEFS[t.building];
+    if (t.workers < def.workers && state.citizens.idle > 0){ t.workers += 1; state.citizens.idle -= 1; }
+    else if (t.workers > 0) { t.workers -= 1; state.citizens.idle += 1; }
+    queueSave(); render(); return;
+  }
+  selectedTileIdx = i;
+  setHint(terrainTitle(t) + (t.building ? '' : ' — empty. Choose a building to construct here.'));
+  render();
+}
+
+function canAfford(cost){ return Object.entries(cost).every(([res,amt])=> state.resources[res] >= amt); }
+
+function tryBuild(i, key){
+  const def = BUILDING_DEFS[key];
+  const t = state.tiles[i];
+  if (t.building){ setHint('That tile is already occupied.'); return; }
+  if (!def.terrain.includes(t.terrain)){ setHint(`${def.name} cannot be built on ${t.terrain}.`); return; }
+  if (def.requiresDeposit && t.deposit !== def.requiresDeposit){ setHint(`${def.name} requires a tile with an iron deposit.`); return; }
+  if (!canAfford(def.cost||{})){ setHint(`Not enough resources for ${def.name}.`); return; }
+  Object.entries(def.cost||{}).forEach(([res,amt])=> state.resources[res] -= amt);
+  t.building = key; t.workers = 0;
+  pushLog(`${def.name} constructed.`, 'event');
+  selectedBuilding = null;
+  setHint(def.workers ? 'Building complete. Click it again to assign idle citizens as workers.' : 'Building complete.');
+  queueSave(); render();
+}
+
+function tryResearch(id){
+  const tech = TECHS[id];
+  if (state.techs.includes(id)) return;
+  const missingPrereq = tech.prereq.some(p => !state.techs.includes(p));
+  if (missingPrereq){ setHint(`Research the prerequisite tech first.`); return; }
+  if (!canAfford(tech.cost)){ setHint(`Not enough resources to research ${tech.name}.`); return; }
+  Object.entries(tech.cost).forEach(([res,amt])=> state.resources[res] -= amt);
+  state.techs.push(id);
+  if (tech.setsEra && ERA_RANK[tech.setsEra] > eraRank()) state.era = tech.setsEra;
+  pushLog(`Tech researched: ${tech.name}.`, 'event');
+  queueSave(); render();
+}
+
+function recruitUnit(key){
+  const def = UNIT_DEFS[key];
+  if (!hasBarracks()){ setHint('Build a Barracks first.'); return; }
+  if ((def.requiresEra||0) > eraRank()){ setHint(`${def.name} requires a later era.`); return; }
+  if (state.citizens.idle < 1){ setHint('No idle citizens available to recruit.'); return; }
+  if (!canAfford(def.cost)){ setHint(`Not enough resources to recruit a ${def.name}.`); return; }
+  Object.entries(def.cost).forEach(([res,amt])=> state.resources[res] -= amt);
+  state.citizens.idle -= 1;
+  state.army[key] = (state.army[key]||0) + 1;
+  pushLog(`A ${def.name} joined your garrison.`, 'event');
+  queueSave(); render();
+}
+
+function hasBarracks(){ return state.tiles.some(t=>t.building==='barracks'); }
+function hasMarketBuilding(){ return state.tiles.some(t=>t.building==='market'); }
+
+function strengthLabel(v){ if (v<35) return 'Weak'; if (v<55) return 'Moderate'; if (v<80) return 'Strong'; return 'Formidable'; }
+
+function attackCity(tileIdx){
+  const t = state.tiles[tileIdx];
+  if (!t || t.building !== 'enemy_city') return;
+  const atk = attackPower();
+  if (atk <= 0){ setHint('You have no soldiers to send. Recruit some at the Barracks first.'); return; }
+  const atkRoll = atk * (0.85 + Math.random()*0.3);
+  const defRoll = t.enemyStrength * (0.85 + Math.random()*0.3);
+  if (atkRoll > defRoll){
+    const lootGold = Math.round(20 + t.enemyStrength*0.8);
+    const lootResOptions = ['wood','stone','iron'];
+    const lootRes = lootResOptions[Math.floor(Math.random()*lootResOptions.length)];
+    const lootAmt = Math.round(10 + t.enemyStrength*0.4);
+    state.resources.gold += lootGold; state.resources[lootRes] += lootAmt;
+    const margin = (atkRoll-defRoll)/atkRoll;
+    const casualtyRate = Math.max(0.05, 0.3-margin);
+    Object.keys(UNIT_DEFS).forEach(k=>{ const losses = Math.round(state.army[k]*casualtyRate); state.army[k] = Math.max(0, state.army[k]-losses); });
+    t.building = null; t.defeated = true;
+    pushLog(`Victory! Your forces conquered ${t.enemyName}, seizing ${lootGold} gold and ${lootAmt} ${lootRes}.`, 'event');
+  } else {
+    const margin = (defRoll-atkRoll)/defRoll;
+    const casualtyRate = Math.min(0.9, 0.4+margin);
+    Object.keys(UNIT_DEFS).forEach(k=>{ const losses = Math.round(state.army[k]*casualtyRate); state.army[k] = Math.max(0, state.army[k]-losses); });
+    pushLog(`Defeat. Your attack on ${t.enemyName} failed and your army suffered heavy losses.`, 'event');
+  }
+  selectedTileIdx = null;
+  queueSave(); render();
+}
+
+function tradeBuy(res, qty){
+  const price = state.marketPrices[res] * 1.1;
+  const cost = Math.ceil(price*qty);
+  if (state.resources.gold < cost){ setHint('Not enough gold.'); return; }
+  state.resources.gold -= cost; state.resources[res] += qty;
+  pushLog(`Bought ${qty} ${res} for ${cost} gold.`, 'event');
+  queueSave(); render();
+}
+function tradeSell(res, qty){
+  if (state.resources[res] < qty){ setHint(`Not enough ${res} to sell.`); return; }
+  const warehouses = state.tiles.filter(t=>t.building==='warehouse').length;
+  const bonus = 1 + Math.min(warehouses*0.10, 0.5);
+  const price = state.marketPrices[res] * 0.9 * bonus;
+  const gain = Math.floor(price*qty);
+  state.resources[res] -= qty; state.resources.gold += gain;
+  pushLog(`Sold ${qty} ${res} for ${gain} gold.`, 'event');
+  queueSave(); render();
+}
+
+function setHint(text){ document.getElementById('hint').textContent = text; }
+
+function renderBuildList(){
+  const list = document.getElementById('buildList');
+  list.innerHTML = '';
+  Object.entries(BUILDING_DEFS).forEach(([key, def])=>{
+    if (key === 'village_hall') return;
+    if ((def.requiresEra||0) > eraRank()) return;
+    const btn = document.createElement('button');
+    btn.className = 'build-btn';
+    const affordable = canAfford(def.cost||{});
+    btn.disabled = !affordable;
+    const costStr = Object.entries(def.cost||{}).map(([r,a])=>`${a} ${r}`).join(', ') || 'free';
+    btn.innerHTML = `<span class="icon">${def.icon}</span><span class="info"><div class="name">${def.name}${selectedBuilding===key ? ' (selecting…)':''}</div><div class="cost">${costStr} — ${def.desc}</div></span>`;
+    btn.addEventListener('click', ()=>{
+      selectedBuilding = (selectedBuilding===key) ? null : key;
+      setHint(selectedBuilding ? `Click a valid tile to build ${def.name}.` : 'Selection cancelled.');
+      render();
+    });
+    list.appendChild(btn);
+  });
+}
+
+function renderTechList(){
+  const list = document.getElementById('buildList');
+  list.innerHTML = `<div class="hint" style="margin-bottom:8px;">Research unlocks new eras, buildings, and permanent bonuses. Techs in the same era can be researched in any order.</div>`;
+  TECH_TIERS.forEach(([tierKey, tierName])=>{
+    const header = document.createElement('h3');
+    header.className = 'era-header';
+    header.textContent = tierName;
+    list.appendChild(header);
+    Object.entries(TECHS).filter(([,t])=>t.tier===tierKey).forEach(([id, tech])=>{
+      const researched = state.techs.includes(id);
+      const missingPrereq = tech.prereq.some(p => !state.techs.includes(p));
+      const btn = document.createElement('button');
+      btn.className = 'build-btn' + (researched ? ' researched' : '');
+      btn.disabled = researched || missingPrereq || !canAfford(tech.cost);
+      const costStr = Object.entries(tech.cost).map(([r,a])=>`${a} ${r}`).join(', ');
+      const prereqNames = tech.prereq.map(p=>TECHS[p].name).join(', ');
+      btn.innerHTML = `<span class="icon">${researched ? '✅' : tech.icon}</span><span class="info"><div class="name">${tech.name}</div><div class="cost">${researched ? 'Researched' : costStr} — ${tech.desc}</div>${(!researched && missingPrereq) ? `<div class="prereq-warn">Requires: ${prereqNames}</div>` : ''}</span>`;
+      btn.addEventListener('click', ()=> tryResearch(id));
+      list.appendChild(btn);
+    });
+  });
+}
+
+function renderArmyList(){
+  const list = document.getElementById('buildList');
+  list.innerHTML = '';
+  if (!hasBarracks()){
+    list.innerHTML = `<div class="hint">Build a Barracks to start recruiting soldiers.</div>`;
+    return;
+  }
+  const h1 = document.createElement('h3'); h1.className='era-header'; h1.textContent='Recruit'; list.appendChild(h1);
+  Object.entries(UNIT_DEFS).forEach(([key, def])=>{
+    if ((def.requiresEra||0) > eraRank()) return;
+    const row = document.createElement('div'); row.className = 'unit-row';
+    const costStr = Object.entries(def.cost).map(([r,a])=>`${a} ${r}`).join(', ');
+    const canGo = state.citizens.idle >= 1 && canAfford(def.cost);
+    row.innerHTML = `<span class="icon">${def.icon}</span><span class="info"><div class="name">${def.name}</div><div class="stats">atk ${def.atk} / def ${def.def} — ${costStr}</div></span><span class="count">${state.army[key]||0}</span><button ${canGo?'':'disabled'}>Recruit</button>`;
+    row.querySelector('button').addEventListener('click', ()=> recruitUnit(key));
+    list.appendChild(row);
+  });
+  const h2 = document.createElement('h3'); h2.className='era-header'; h2.textContent='Enemy Cities'; list.appendChild(h2);
+  const cities = state.tiles.filter(t=>t.building==='enemy_city' || t.defeated);
+  if (cities.filter(t=>t.building==='enemy_city').length === 0 && cities.length > 0){
+    const div = document.createElement('div'); div.className = 'hint'; div.textContent = 'All known hostile cities have been conquered.';
+    list.appendChild(div);
+  }
+  state.tiles.forEach((t, idx)=>{
+    if (!t.enemyName) return;
+    const row = document.createElement('div'); row.className = 'city-row' + (t.defeated ? ' defeated':'');
+    if (t.defeated){
+      row.innerHTML = `<div class="cname">${t.enemyName} — Conquered</div>`;
+    } else {
+      row.innerHTML = `<div class="cname">🏴 ${t.enemyName}</div><div class="cstat">Estimated strength: ${strengthLabel(t.enemyStrength)}  ·  Your attack power: ${attackPower()}</div><button ${attackPower()>0?'':'disabled'}>Send Garrison to Attack</button>`;
+      row.querySelector('button').addEventListener('click', ()=>{
+        if (confirm(`Send your entire garrison (${attackPower()} attack power) against ${t.enemyName}?`)) attackCity(idx);
+      });
+    }
+    list.appendChild(row);
+  });
+}
+
+function renderMarketList(){
+  const list = document.getElementById('buildList');
+  list.innerHTML = '';
+  if (!hasMarketBuilding()){
+    list.innerHTML = `<div class="hint">Build a Market to unlock trading.</div>`;
+    return;
+  }
+  const note = document.createElement('div'); note.className = 'hint';
+  note.textContent = 'Prices drift daily. Sell surplus for gold, or buy what you\'re short on.';
+  list.appendChild(note);
+  Object.keys(state.marketPrices).forEach(res=>{
+    const meta = RES_META[res];
+    const price = state.marketPrices[res];
+    const buyPrice = Math.ceil(price*1.1*10);
+    const sellPrice = Math.floor(price*0.9*10);
+    const row = document.createElement('div'); row.className = 'market-row';
+    row.innerHTML = `<span class="icon">${meta.icon}</span><span class="info">${meta.label}<div class="price">buy 10 for ${buyPrice}g · sell 10 for ~${sellPrice}g</div></span><span class="mbtns"><button class="buy" ${state.resources.gold>=buyPrice?'':'disabled'}>Buy 10</button><button class="sell" ${state.resources[res]>=10?'':'disabled'}>Sell 10</button></span>`;
+    row.querySelector('.buy').addEventListener('click', ()=> tradeBuy(res, 10));
+    row.querySelector('.sell').addEventListener('click', ()=> tradeSell(res, 10));
+    list.appendChild(row);
+  });
+}
+
+function renderChronicle(){
+  const el = document.getElementById('chronicle');
+  const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 10;
+  el.innerHTML = state.log.map(e=>`<div class="chron-entry ${e.type}"><span class="day">Day ${e.day}</span>${e.text}</div>`).join('');
+  if (atBottom) el.scrollTop = el.scrollHeight;
+}
+
+function setActiveTab(tab){
+  activeTab = tab;
+  ['tabBuild','tabTech','tabArmy','tabMarket'].forEach(id=> document.getElementById(id).classList.remove('active'));
+  document.getElementById('tab' + tab.charAt(0).toUpperCase() + tab.slice(1)).classList.add('active');
+  render();
+}
+
+async function init(){
+  const saved = await loadState();
+  if (saved){
+    state = saved;
+    if (!state.techs) state.techs = [];
+    if (!state.army) state.army = { spearman:0, shieldman:0, archer:0, swordsman:0, cavalry:0 };
+    if (!state.marketPrices) state.marketPrices = { wood:1.0, stone:1.3, food:0.8, iron:2.5, tools:4.0, horses:3.0 };
+    ['iron','research','tools','horses'].forEach(r=>{ if (!(r in state.resources)) state.resources[r]=0; });
+    state.tiles.forEach(t=>{ if (t.deposit === undefined) t.deposit = null; });
+    const elapsedMs = Date.now() - (state.lastTick || Date.now());
+    const elapsedSec = Math.min(elapsedMs/1000, 8*3600);
+    if (elapsedSec > 30){ tick(elapsedSec); pushLog(`While you were away, ${Math.round(elapsedSec/60)} minutes passed in the realm.`, 'event'); }
+  } else {
+    state = freshState();
+  }
+  state.lastTick = Date.now();
+  render();
+
+  setInterval(()=>{
+    const now = Date.now();
+    const dt = (now - state.lastTick)/1000;
+    state.lastTick = now;
+    tick(dt);
+    render();
+    queueSave();
+  }, 1000);
+
+  document.getElementById('resetBtn').addEventListener('click', async ()=>{
+    if (!confirm('Reset your world? This cannot be undone.')) return;
+    state = freshState(); state.lastTick = Date.now();
+    selectedBuilding = null; selectedTileIdx = null;
+    await saveState(); render();
+  });
+
+  document.getElementById('tabBuild').addEventListener('click', ()=> setActiveTab('build'));
+  document.getElementById('tabTech').addEventListener('click', ()=> setActiveTab('tech'));
+  document.getElementById('tabArmy').addEventListener('click', ()=> setActiveTab('army'));
+  document.getElementById('tabMarket').addEventListener('click', ()=> setActiveTab('market'));
+}
+
+init();
+</script>
+</body>
+</html>
